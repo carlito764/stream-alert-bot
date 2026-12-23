@@ -1,0 +1,20 @@
+{
+  "name": "stream-alert-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Discord bot that announces when streamers go live on Twitch, Kick, YouTube, and TikTok.",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "discord.js": "^14.22.0",
+    "tiktok-live-connector": "^2.6.0"
+  }
+}

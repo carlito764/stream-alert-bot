@@ -1,0 +1,83 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { watcherKey } from './util.js';
+
+function defaultState() {
+  return { initialized: false, watchers: [], guilds: {}, live: {} };
+}
+
+function loadState(file) {
+  if (!existsSync(file)) return defaultState();
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8'));
+    return {
+      ...defaultState(),
+      ...parsed,
+      watchers: Array.isArray(parsed.watchers) ? parsed.watchers : [],
+      guilds: parsed.guilds && typeof parsed.guilds === 'object' ? parsed.guilds : {},
+      live: parsed.live && typeof parsed.live === 'object' ? parsed.live : {},
+    };
+  } catch (err) {
+    console.warn(`[store] Could not read ${file} (${err.message}); starting with a fresh state.`);
+    return defaultState();
+  }
+}
+
+export function createStore(dataDir) {
+  const file = join(dataDir, 'state.json');
+  const state = loadState(file);
+
+  const store = {
+    file,
+    state,
+    save() {
+      mkdirSync(dirname(file), { recursive: true });
+      const tmp = `${file}.tmp`;
+      writeFileSync(tmp, JSON.stringify(state, null, 2));
+      renameSync(tmp, file);
+    },
+    hasWatcher(platform, id) {
+      return state.watchers.some((w) => w.platform === platform && w.id === id);
+    },
+    addWatcher(platform, id) {
+      if (store.hasWatcher(platform, id)) return false;
+      state.watchers.push({ platform, id });
+      store.save();
+      return true;
+    },
+    removeWatcher(platform, id) {
+      const before = state.watchers.length;
+      state.watchers = state.watchers.filter((w) => !(w.platform === platform && w.id === id));
+      const removed = state.watchers.length !== before;
+      const key = watcherKey(platform, id);
+      if (removed || state.live[key] !== undefined) {
+        delete state.live[key];
+        store.save();
+      }
+      return removed;
+    },
+    seedWatchers(watchers) {
+      let added = 0;
+      for (const w of watchers ?? []) {
+        if (store.addWatcher(w.platform, w.id)) added += 1;
+      }
+      return added;
+    },
+    setGuild(guildId, patch) {
+      state.guilds[guildId] = { ...(state.guilds[guildId] ?? {}), ...patch };
+      store.save();
+    },
+  };
+
+  return store;
+}
+
+/** Works out which channels get alerts: per-guild settings win, env channel is the fallback. */
+export function resolveTargets(state, { defaultChannelId = null, defaultPingRoleId = null } = {}) {
+  const targets = new Map();
+  for (const guild of Object.values(state.guilds ?? {})) {
+    if (guild?.channelId) targets.set(guild.channelId, guild.pingRoleId ?? null);
+  }
+  if (targets.size === 0 && defaultChannelId) targets.set(defaultChannelId, defaultPingRoleId ?? null);
+  return targets;
+}
