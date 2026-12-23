@@ -2,6 +2,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, ModalBuilde
 import { DEFAULT_COLOR, PLATFORM_COLORS, PLATFORM_LABELS, truncate } from './embed.js';
 
 export const CHECKIN_BUTTON_ID = 'livestreams:checkin';
+export const LIVE_NOW_BUTTON_ID = 'livestreams:live-now';
 export const NOTIFY_BUTTON_ID = 'livestreams:notify';
 export const CHECKIN_MODAL_ID = 'livestreams:checkin-modal';
 
@@ -19,6 +20,8 @@ export const NOTIFY_HELP = [
   'Right-click (or long-press) this channel, open **Notification Settings**, and choose **All Messages**.',
   'Then every stream announcement posted here will ping you.',
 ].join('\n');
+
+export const NOBODY_LIVE = "⚪ Nobody from our team is live right now. Be the first — click **🔴 I'm going live**!";
 
 export function detectPlatform(url) {
   let host;
@@ -70,6 +73,14 @@ export function nameFromUrl(url) {
   return first;
 }
 
+/** One key per streamer per platform, so two streamers can be announced at the same time. */
+export function streamKey({ platform, url, name }) {
+  const handle = String(name ?? '').trim().toLowerCase();
+  if (handle) return `${platform}:${handle}`;
+  const bare = String(url ?? '').toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  return `${platform}:url:${bare}`;
+}
+
 export function buildAnnouncementEmbed({ url, platform, name, title, avatarUrl, now = new Date() }) {
   const label = PLATFORM_LABELS[platform] ?? 'Stream';
   const embed = {
@@ -90,9 +101,10 @@ export function buildPanelPayload() {
     title: '📺 Live streams',
     description: [
       '**This is where streams get announced.**',
-      'When you are about to go live, check in and add your stream URL — your link gets posted right here, so nobody has to go looking for it. There is only ever one announcement up, and it is the current one.',
+      'When you are about to go live, check in and add your stream URL — your link gets posted right here, so nobody has to go looking for it. Several streamers can be live at the same time; each one gets their own announcement.',
       '',
-      "**🔴 I'm going live** — before you start, click the button below and paste your stream URL. It replaces the previous announcement.",
+      "**🔴 I'm going live** — before you start, click the button below and paste your stream URL. Checking in again updates your announcement.",
+      "**📡 Who's live now** — see everyone from our team who is streaming right now.",
     ].join('\n'),
   };
   const row = new ActionRowBuilder().addComponents(
@@ -101,6 +113,11 @@ export function buildPanelPayload() {
       .setLabel("I'm going live")
       .setEmoji('🔴')
       .setStyle(ButtonStyle.Danger),
+    new ButtonBuilder()
+      .setCustomId(LIVE_NOW_BUTTON_ID)
+      .setLabel("Who's live now")
+      .setEmoji('📡')
+      .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId(NOTIFY_BUTTON_ID)
       .setLabel('How do I get notified?')
@@ -128,6 +145,29 @@ export function buildCheckinModal() {
     .setCustomId(CHECKIN_MODAL_ID)
     .setTitle("I'm going live")
     .addComponents(new ActionRowBuilder().addComponents(urlInput), new ActionRowBuilder().addComponents(titleInput));
+}
+
+/** The streamers who have checked in for this channel (our own team, not the /watch list). */
+export function collectLiveNow(state, channelId) {
+  return Object.values(state.announcements?.[channelId] ?? {});
+}
+
+export function buildLiveNowEmbed({ announcements = [], now = new Date() }) {
+  if (announcements.length === 0) return null;
+  const lines = announcements.map((a) => {
+    const label = PLATFORM_LABELS[a.platform] ?? 'Stream';
+    const name = a.name || nameFromUrl(a.url) || 'Streamer';
+    const title = a.title ? ` — ${a.title}` : '';
+    return `🔴 **[${name}](${a.url})** — ${label}${title}`;
+  });
+  const embed = {
+    color: DEFAULT_COLOR,
+    title: "📡 Who's live right now",
+    description: truncate(lines.join('\n'), 4096),
+    footer: { text: `${announcements.length} live now` },
+    timestamp: now.toISOString(),
+  };
+  return embed;
 }
 
 export async function postPanel({ channel, store, log = console }) {
@@ -159,7 +199,8 @@ export async function postAnnouncement({
   now = new Date(),
   log = console,
 }) {
-  const prev = store.state.announcements?.[channel.id];
+  const key = streamKey({ platform, url, name: nameFromUrl(url) ?? name });
+  const prev = store.state.announcements?.[channel.id]?.[key];
   if (prev?.messageId) {
     try {
       const old = await channel.messages.fetch(prev.messageId);
@@ -170,7 +211,7 @@ export async function postAnnouncement({
   }
   const embed = buildAnnouncementEmbed({ url, platform, name, title, avatarUrl, now });
   const message = await channel.send({ embeds: [embed] });
-  store.setAnnouncement(channel.id, {
+  store.setAnnouncement(channel.id, key, {
     messageId: message.id,
     url,
     platform,
@@ -182,8 +223,8 @@ export async function postAnnouncement({
   return message;
 }
 
-export async function clearAnnouncement({ channel, store, log = console }) {
-  const prev = store.state.announcements?.[channel.id];
+export async function removeAnnouncement({ channel, store, key, log = console }) {
+  const prev = store.state.announcements?.[channel.id]?.[key];
   if (!prev) return false;
   try {
     const old = await channel.messages.fetch(prev.messageId);
@@ -191,8 +232,24 @@ export async function clearAnnouncement({ channel, store, log = console }) {
   } catch (err) {
     log.warn?.(`[checkin] Could not remove announcement ${prev.messageId}: ${err?.message ?? err}`);
   }
-  store.clearAnnouncement(channel.id);
+  store.clearAnnouncement(channel.id, key);
   return true;
+}
+
+export async function clearAnnouncements({ channel, store, log = console }) {
+  const entries = Object.entries(store.state.announcements?.[channel.id] ?? {});
+  let removed = 0;
+  for (const [key, prev] of entries) {
+    try {
+      const old = await channel.messages.fetch(prev.messageId);
+      await old.delete();
+    } catch (err) {
+      log.warn?.(`[checkin] Could not remove announcement ${prev.messageId}: ${err?.message ?? err}`);
+    }
+    store.clearAnnouncement(channel.id, key);
+    removed += 1;
+  }
+  return removed;
 }
 
 function displayInfo(interaction) {
@@ -219,18 +276,37 @@ async function handleCheckinModal(interaction, { store, log = console }) {
     return interaction.editReply('❌ I can\'t post in this channel. Ask an admin to check my permissions.');
   }
 
+  const info = displayInfo(interaction);
   try {
-    await postAnnouncement({ channel, store, ...parsed, title, ...displayInfo(interaction), log });
+    await postAnnouncement({
+      channel,
+      store,
+      ...parsed,
+      title,
+      ...info,
+      log,
+    });
   } catch (err) {
     log.error?.(`[checkin] Failed to post announcement: ${err?.message ?? err}`);
     return interaction.editReply('❌ I couldn\'t post the announcement. Check that I can send messages in this channel.');
   }
-  return interaction.editReply(`✅ You're live in <#${channel.id}> — your stream link is posted. It replaced the previous announcement.`);
+  return interaction.editReply(`✅ You're live in <#${channel.id}> — your stream link is posted. Other streamers can check in too.`);
 }
 
 export async function handleComponent(interaction, ctx) {
+  const { store, log = console } = ctx;
   if (interaction.customId === CHECKIN_BUTTON_ID) {
     await interaction.showModal(buildCheckinModal());
+    return true;
+  }
+  if (interaction.customId === LIVE_NOW_BUTTON_ID) {
+    const announcements = collectLiveNow(store.state, interaction.channelId ?? interaction.channel?.id);
+    const embed = buildLiveNowEmbed({ announcements });
+    if (!embed) {
+      await interaction.reply({ content: NOBODY_LIVE, flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     return true;
   }
   if (interaction.customId === NOTIFY_BUTTON_ID) {
@@ -238,7 +314,7 @@ export async function handleComponent(interaction, ctx) {
     return true;
   }
   if (interaction.customId === CHECKIN_MODAL_ID) {
-    await handleCheckinModal(interaction, ctx);
+    await handleCheckinModal(interaction, { store, log });
     return true;
   }
   return false;

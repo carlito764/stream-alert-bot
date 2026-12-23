@@ -1,7 +1,7 @@
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { normalizeStreamerId } from './config.js';
 import { watcherKey } from './util.js';
-import { clearAnnouncement, nameFromUrl, postAnnouncement, postPanel, validateStreamUrl } from './checkin.js';
+import { clearAnnouncements, nameFromUrl, postAnnouncement, postPanel, validateStreamUrl } from './checkin.js';
 
 const LABELS = { twitch: 'Twitch', kick: 'Kick', youtube: 'YouTube', tiktok: 'TikTok' };
 
@@ -62,7 +62,7 @@ export const commandData = [
       .setDescription('Role to ping (leave empty to turn pings off)')),
   new SlashCommandBuilder()
     .setName('golive')
-    .setDescription('Admin: Announce a stream with its link — leave the link blank to clear the announcement')
+    .setDescription('Admin: Announce a stream with its link — leave the link blank to clear all announcements')
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption((option) => option
@@ -209,8 +209,8 @@ async function handleGoLive(interaction, ctx) {
 
   const raw = interaction.options.getString('url');
   if (!raw || !raw.trim()) {
-    const cleared = await clearAnnouncement({ channel, store, log });
-    return replyEphemeral(interaction, cleared ? '🧹 Announcement cleared.' : '🤷 There is no announcement to clear.');
+    const cleared = await clearAnnouncements({ channel, store, log });
+    return replyEphemeral(interaction, cleared ? `🧹 ${cleared} announcement${cleared === 1 ? '' : 's'} cleared.` : '🤷 There is no announcement to clear.');
   }
 
   let parsed;
@@ -236,7 +236,7 @@ async function handleGoLive(interaction, ctx) {
     log?.error?.(`[golive] Failed to post announcement: ${err?.message ?? err}`);
     return interaction.editReply('❌ I couldn\'t post the announcement. Check that I can send messages in this channel.');
   }
-  return interaction.editReply(`✅ Announcement posted in <#${channel.id}>. It replaced the previous one.`);
+  return interaction.editReply(`✅ Announcement posted in <#${channel.id}>. It stays up alongside other streamers who checked in.`);
 }
 
 async function handlePanel(interaction, ctx) {

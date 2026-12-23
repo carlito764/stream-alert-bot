@@ -6,6 +6,33 @@ function defaultState() {
   return { initialized: false, watchers: [], guilds: {}, live: {}, announcements: {}, panels: {} };
 }
 
+function announcementKey(entry) {
+  const platform = entry?.platform ?? 'stream';
+  const handle = String(entry?.name ?? '').trim().toLowerCase();
+  if (handle) return `${platform}:${handle}`;
+  const bare = String(entry?.url ?? '').toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  return `${platform}:url:${bare}`;
+}
+
+/** State from older versions stored one announcement per channel; newer versions keep a map keyed per streamer. */
+function normalizeAnnouncements(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [channelId, value] of Object.entries(raw)) {
+    if (!value || typeof value !== 'object') continue;
+    if (typeof value.messageId === 'string') {
+      out[channelId] = { [announcementKey(value)]: value };
+      continue;
+    }
+    const map = {};
+    for (const [key, entry] of Object.entries(value)) {
+      if (entry && typeof entry === 'object') map[key] = entry;
+    }
+    out[channelId] = map;
+  }
+  return out;
+}
+
 function loadState(file) {
   if (!existsSync(file)) return defaultState();
   try {
@@ -16,7 +43,7 @@ function loadState(file) {
       watchers: Array.isArray(parsed.watchers) ? parsed.watchers : [],
       guilds: parsed.guilds && typeof parsed.guilds === 'object' ? parsed.guilds : {},
       live: parsed.live && typeof parsed.live === 'object' ? parsed.live : {},
-      announcements: parsed.announcements && typeof parsed.announcements === 'object' ? parsed.announcements : {},
+      announcements: normalizeAnnouncements(parsed.announcements),
       panels: parsed.panels && typeof parsed.panels === 'object' ? parsed.panels : {},
     };
   } catch (err) {
@@ -69,13 +96,15 @@ export function createStore(dataDir) {
       state.guilds[guildId] = { ...(state.guilds[guildId] ?? {}), ...patch };
       store.save();
     },
-    setAnnouncement(channelId, data) {
-      state.announcements[channelId] = data;
+    setAnnouncement(channelId, key, data) {
+      if (!state.announcements[channelId]) state.announcements[channelId] = {};
+      state.announcements[channelId][key] = data;
       store.save();
     },
-    clearAnnouncement(channelId) {
-      if (!(channelId in state.announcements)) return false;
-      delete state.announcements[channelId];
+    clearAnnouncement(channelId, key) {
+      const map = state.announcements[channelId];
+      if (!map || !(key in map)) return false;
+      delete map[key];
       store.save();
       return true;
     },
