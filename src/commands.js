@@ -106,13 +106,13 @@ export const commandData = [
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
     .addStringOption((option) => option
-      .setName('title')
-      .setDescription('Title shown on the panel')
-      .setRequired(false))
-    .addStringOption((option) => option
       .setName('roles')
       .setDescription('Roles members can pick, separated by spaces, commas or mentions (up to 20)')
       .setRequired(true))
+    .addStringOption((option) => option
+      .setName('title')
+      .setDescription('Title shown on the panel')
+      .setRequired(false))
     .addStringOption((option) => option
       .setName('label')
       .setDescription('Optional: label to show for one role, as "role=Label"')

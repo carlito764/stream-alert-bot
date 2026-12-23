@@ -99,6 +99,19 @@ test('command definitions expose the expected slash commands', () => {
   assert.equal(byName.setping.default_member_permissions, String(PermissionFlagsBits.ManageGuild));
 });
 
+test('every command puts required options before optional ones', () => {
+  for (const command of commandData) {
+    const options = command.toJSON().options ?? [];
+    const firstOptional = options.findIndex((o) => !o.required);
+    if (firstOptional === -1) continue;
+    assert.equal(
+      options.slice(firstOptional).some((o) => o.required),
+      false,
+      `/${command.name} has a required option after an optional one`,
+    );
+  }
+});
+
 test('/watch adds a normalized TikTok watcher and triggers a poll', async () => {
   const ctx = makeCtx({ checkers: { tiktok: { check: async () => ({ live: false }), resolveId: async (id) => id } } });
   const it = makeInteraction('watch', { strings: { platform: 'tiktok', name: '@SomeUser' } });
