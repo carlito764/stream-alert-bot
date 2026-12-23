@@ -3,7 +3,22 @@ import { dirname, join } from 'node:path';
 import { watcherKey } from './util.js';
 
 function defaultState() {
-  return { initialized: false, watchers: [], guilds: {}, live: {}, announcements: {}, panels: {} };
+  return {
+    initialized: false,
+    watchers: [],
+    guilds: {},
+    live: {},
+    announcements: {},
+    panels: {},
+    rolePanels: {},
+    verifyPanels: {},
+    inviteCache: {},
+    invitedBy: {},
+  };
+}
+
+function objectOrEmpty(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
 function announcementKey(entry) {
@@ -44,7 +59,11 @@ function loadState(file) {
       guilds: parsed.guilds && typeof parsed.guilds === 'object' ? parsed.guilds : {},
       live: parsed.live && typeof parsed.live === 'object' ? parsed.live : {},
       announcements: normalizeAnnouncements(parsed.announcements),
-      panels: parsed.panels && typeof parsed.panels === 'object' ? parsed.panels : {},
+      panels: objectOrEmpty(parsed.panels),
+      rolePanels: objectOrEmpty(parsed.rolePanels),
+      verifyPanels: objectOrEmpty(parsed.verifyPanels),
+      inviteCache: objectOrEmpty(parsed.inviteCache),
+      invitedBy: objectOrEmpty(parsed.invitedBy),
     };
   } catch (err) {
     console.warn(`[store] Could not read ${file} (${err.message}); starting with a fresh state.`);
@@ -111,6 +130,42 @@ export function createStore(dataDir) {
     setPanel(channelId, messageId) {
       state.panels[channelId] = messageId;
       store.save();
+    },
+    setRolePanel(channelId, data) {
+      state.rolePanels[channelId] = data;
+      store.save();
+    },
+    removeRolePanel(channelId) {
+      if (!(channelId in state.rolePanels)) return false;
+      delete state.rolePanels[channelId];
+      store.save();
+      return true;
+    },
+    setVerifyPanel(channelId, data) {
+      state.verifyPanels[channelId] = data;
+      store.save();
+    },
+    removeVerifyPanel(channelId) {
+      if (!(channelId in state.verifyPanels)) return false;
+      delete state.verifyPanels[channelId];
+      store.save();
+      return true;
+    },
+    setInviteCache(guildId, snapshot) {
+      state.inviteCache[guildId] = snapshot;
+      store.save();
+    },
+    setInvitedBy(guildId, memberId, data) {
+      if (!state.invitedBy[guildId]) state.invitedBy[guildId] = {};
+      state.invitedBy[guildId][memberId] = data;
+      store.save();
+    },
+    removeInvitedBy(guildId, memberId) {
+      const map = state.invitedBy[guildId];
+      if (!map || !(memberId in map)) return false;
+      delete map[memberId];
+      store.save();
+      return true;
     },
   };
 

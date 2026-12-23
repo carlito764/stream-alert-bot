@@ -1,6 +1,6 @@
-# Stream Alert Bot
+# ZERO TRACE Bot
 
-A Discord bot that watches streamers on **Twitch, Kick, YouTube, and TikTok** and posts a rich embed the moment one of them goes live.
+A Discord bot for the **𝒵𝐸𝑅𝒪 𝒯𝑅𝒜𝒞𝐸** server that watches streamers on **Twitch, Kick, YouTube, and TikTok** and posts a rich embed the moment one of them goes live — plus server-owner tools: invite manager, role gates, join logs, verify gate, and anti-nuke watch.
 
 ```
 🔴 shroud is live on Twitch
@@ -21,6 +21,11 @@ Category: Valorant    Viewers: 12,345
 | `/setping @role` | Role to ping on alerts. Run without a role to turn pings off (needs Manage Server). |
 | `/panel` | Post the **Live streams** check-in panel in the current channel (needs Manage Server). |
 | `/golive [url]` | Announce a stream with its link; leave the link blank to clear all announcements (needs Manage Server). |
+| `/setlogchannel #channel` | Where join, leave, verify and anti-nuke logs are posted (needs Manage Server). |
+| `/verify-panel @role [@remove]` | Post the verification panel; clicking it grants the role and optionally removes another (needs Manage Server). |
+| `/rolepanel roles:<...> [title] [label]` | Post a role picker; members click to add/remove roles (needs Manage Roles). |
+| `/invites [@user]` | Show how many members someone has invited. |
+| `/antinuke [action] [threshold] [seconds] [enabled]` | Configure anti-nuke (needs Administrator). |
 
 Platforms: `twitch`, `kick`, `youtube`, `tiktok`.
 
@@ -35,6 +40,26 @@ Run `/panel` in your streams channel to post a persistent branded **⚡ ZERO TRA
 - **🔔 How do I get notified?** — explains how to turn on channel notifications.
 
 Admins can also post or clear announcements directly with `/golive url:https://twitch.tv/name` (leave the link blank to clear all announcements in the channel).
+
+## Server-owner tools
+
+Set a log channel first: `/setlogchannel #your-log-channel`. Everything below posts there.
+
+| Feature | How to use it | What it does |
+| --- | --- | --- |
+| **Verify gate** | `/verify-panel role:@Verified remove:@Not verified` | Posts a **Verify me** button. Clicking it gives the member the verified role, removes the "not verified" role, and logs it. |
+| **Role gates** | `/rolepanel roles:"Twitch Kick YouTube" title:"Pick your platforms"` | Posts one button per role. Clicking a button adds the role, clicking again removes it. Up to 20 roles; bot-managed roles are refused. Optional `label:"Twitch=Live alerts"` renames a button. |
+| **Join logs** | automatic | Every join and leave is logged with the invite that was used, who created it, the account age, and a ⚠️ warning for accounts younger than 7 days. |
+| **Invite manager** | `/invites [@user]` | Tracks which invite each member used and how many members someone has brought in. |
+| **Anti-nuke watch** | `/antinuke action:Ban threshold:3 seconds:30` | Watches the audit log. A member who deletes 3 or more channels or roles within 30 seconds is **banned**, and the owner is pinged with a list of what was deleted. The server owner and the bot itself are never punished. |
+
+Anti-nuke defaults: on, ban, 3 deletions within 30 seconds. Use `/antinuke enabled:false` to turn it off, or `action:Alert only` to be notified without punishing.
+
+### Required bot setup
+
+- **Intents**: enable **Server Members Intent** in the Developer Portal (Bot tab). The bot also uses the (non-privileged) ban and invite intents.
+- **Permissions**: `View Channels`, `Send Messages`, `Embed Links`, `Read Message History`, `Manage Roles`, `Ban Members`, `Kick Members`, `View Audit Log`, `Manage Server` (for invite tracking).
+- **Role order**: the bot's role must sit **above** every role it grants (verify and role-panel roles) and above everyone it may need to ban.
 
 ## 1. Create the Discord bot
 

@@ -6,6 +6,9 @@ import { buildCheckers } from './checkers.js';
 import { createPoller } from './poller.js';
 import { commandData, handleCommand } from './commands.js';
 import { handleComponent } from './checkin.js';
+import { registerGuildEvents } from './events.js';
+import { handleRoleButton } from './roles.js';
+import { handleVerifyButton } from './verify.js';
 import { buildLiveEmbed } from './embed.js';
 import { registerCommands } from './register.js';
 import { resolveAndSeed } from './seed.js';
@@ -20,7 +23,14 @@ const store = createStore(config.dataDir);
 const checkers = buildCheckers(config);
 log.info(`[startup] Platforms enabled: ${Object.keys(checkers).join(', ')}`);
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildModeration,
+    GatewayIntentBits.GuildInvites,
+  ],
+});
 
 async function sendLiveAlert(watcher, info) {
   const embed = buildLiveEmbed(watcher.platform, info);
@@ -79,7 +89,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.isChatInputCommand()) {
       await handleCommand(interaction, { store, checkers, config, pollNow: () => poller.pollOnce(), log });
     } else if (interaction.isButton() || interaction.isModalSubmit()) {
-      await handleComponent(interaction, { store, log });
+      const ctx = { store, log, fallbackChannelId: config.logChannelId };
+      if (await handleVerifyButton(interaction, ctx)) return;
+      if (await handleRoleButton(interaction, ctx)) return;
+      await handleComponent(interaction, ctx);
     }
   } catch (err) {
     const label = interaction.isChatInputCommand() ? `/${interaction.commandName}` : interaction.customId;
@@ -95,6 +108,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
 });
 
 client.on(Events.Error, (err) => log.error(`[discord] Client error: ${err?.message ?? err}`));
+
+registerGuildEvents({ client, store, log, fallbackLogChannelId: config.logChannelId });
 
 if (config.port) {
   const server = createServer((req, res) => {

@@ -77,6 +77,7 @@ export function loadConfig(env = process.env) {
     guildId: String(env.GUILD_ID ?? '').trim() || null,
     alertChannelId: String(env.ALERT_CHANNEL_ID ?? '').trim() || null,
     pingRoleId: String(env.PING_ROLE_ID ?? '').trim() || null,
+    logChannelId: String(env.LOG_CHANNEL_ID ?? '').trim() || null,
     pollIntervalMs: pollSeconds * 1000,
     dataDir: String(env.DATA_DIR ?? '').trim() || './data',
     port: env.PORT ? Number(env.PORT) : null,

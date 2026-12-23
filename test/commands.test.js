@@ -7,10 +7,13 @@ import { PermissionFlagsBits } from 'discord.js';
 import { commandData, handleCommand } from '../src/commands.js';
 import { createStore } from '../src/store.js';
 
-function makeInteraction(commandName, { strings = {}, channel = null, role = null, guildId = 'g1' } = {}) {
+function makeInteraction(commandName, { strings = {}, channel = null, role = null, guildId = 'g1', guild = null, user = null, integers = {}, booleans = {} } = {}) {
   const it = {
     commandName,
     guildId,
+    guild,
+    user: user ?? { id: 'me', tag: 'me#0001' },
+    channel: channel && typeof channel.send === 'function' ? channel : null,
     deferred: false,
     replied: false,
     edits: [],
@@ -18,7 +21,10 @@ function makeInteraction(commandName, { strings = {}, channel = null, role = nul
     options: {
       getString: (n) => (n in strings ? strings[n] : null),
       getChannel: () => channel,
-      getRole: () => role,
+      getRole: (n) => (n === 'remove' ? (role?.remove ?? null) : role),
+      getUser: () => user,
+      getInteger: (n) => (n in integers ? integers[n] : null),
+      getBoolean: (n) => (n in booleans ? booleans[n] : null),
     },
     async deferReply() {
       it.deferred = true;
@@ -67,7 +73,21 @@ const fakeTwitch = {
 
 test('command definitions expose the expected slash commands', () => {
   const byName = Object.fromEntries(commandData.map((c) => [c.name, c.toJSON()]));
-  assert.deepEqual(Object.keys(byName).sort(), ['check', 'golive', 'list', 'panel', 'setchannel', 'setping', 'unwatch', 'watch']);
+  assert.deepEqual(Object.keys(byName).sort(), [
+    'antinuke',
+    'check',
+    'golive',
+    'invites',
+    'list',
+    'panel',
+    'rolepanel',
+    'setchannel',
+    'setlogchannel',
+    'setping',
+    'unwatch',
+    'verify-panel',
+    'watch',
+  ]);
 
   const watch = byName.watch;
   const platformOption = watch.options.find((o) => o.name === 'platform');
@@ -202,4 +222,123 @@ test('unknown command names are ignored', async () => {
   await handleCommand(it, ctx);
   assert.equal(it.deferred, false);
   assert.equal(it.replied, false);
+});
+
+function makeSendChannel() {
+  const sent = [];
+  return {
+    id: 'c1',
+    sent,
+    messages: { async fetch() { throw new Error('Unknown Message'); } },
+    async send(payload) {
+      sent.push(payload);
+      return { id: `m${sent.length}` };
+    },
+  };
+}
+
+function makeRoleGuild(roles) {
+  return {
+    id: 'g1',
+    roles: { cache: new Map(roles.map((r) => [r.id, r])) },
+  };
+}
+
+test('/setlogchannel stores the log channel', async () => {
+  const cmdCtx = makeCtx();
+  const it = makeInteraction('setlogchannel', { channel: { id: 'log-1', toString: () => '<#log-1>' } });
+  await handleCommand(it, cmdCtx);
+  assert.equal(cmdCtx.store.state.guilds.g1.logChannelId, 'log-1');
+  assert.match(lastText(it), /log-1/);
+});
+
+test('/verify-panel posts a panel for the chosen role and records the role to remove', async () => {
+  const cmdCtx = makeCtx();
+  const channel = makeSendChannel();
+  const it = makeInteraction('verify-panel', {
+    channel,
+    role: { id: 'r1', name: 'Verified', remove: { id: 'unv', name: 'Not verified' } },
+  });
+  await handleCommand(it, cmdCtx);
+  assert.equal(channel.sent.length, 1);
+  assert.deepEqual(cmdCtx.store.state.verifyPanels.c1, { messageId: 'm1', verifiedRoleId: 'r1', unverifiedRoleId: 'unv' });
+  assert.match(lastText(it), /<@&r1>/);
+  assert.match(lastText(it), /<@&unv>/);
+});
+
+test('/rolepanel accepts ids, mentions and names and applies custom labels', async () => {
+  const cmdCtx = makeCtx();
+  const channel = makeSendChannel();
+  const guild = makeRoleGuild([
+    { id: '111111111111111111', name: 'Twitch', managed: false },
+    { id: '222222222222222222', name: 'Kick', managed: false },
+  ]);
+  const it = makeInteraction('rolepanel', {
+    channel,
+    guild,
+    strings: { title: 'Pick your platforms', roles: '<@&111111111111111111> Kick 111111111111111111', label: 'Twitch=Live alerts' },
+  });
+  await handleCommand(it, cmdCtx);
+
+  const panel = cmdCtx.store.state.rolePanels.c1;
+  assert.equal(panel.title, 'Pick your platforms');
+  assert.deepEqual(panel.roles.map((r) => r.roleId), ['111111111111111111', '222222222222222222']);
+  assert.deepEqual(panel.roles.map((r) => r.label), ['Live alerts', 'Kick']);
+  assert.equal(channel.sent.length, 1);
+  assert.match(lastText(it), /2 roles/);
+});
+
+test('/rolepanel refuses unknown and managed roles', async () => {
+  const cmdCtx = makeCtx();
+  const channel = makeSendChannel();
+  const guild = makeRoleGuild([{ id: '111111111111111111', name: 'Bot role', managed: true }]);
+
+  const unknown = makeInteraction('rolepanel', { channel, guild, strings: { roles: 'Ghosts' } });
+  await handleCommand(unknown, cmdCtx);
+  assert.match(lastText(unknown), /could not find/i);
+  assert.equal(channel.sent.length, 0);
+
+  const managed = makeInteraction('rolepanel', { channel, guild, strings: { roles: '111111111111111111' } });
+  await handleCommand(managed, cmdCtx);
+  assert.match(lastText(managed), /managed/i);
+  assert.equal(channel.sent.length, 0);
+});
+
+test('/invites counts who someone brought in', async () => {
+  const cmdCtx = makeCtx();
+  cmdCtx.store.setInvitedBy('g1', 'm1', { inviterId: 'u9', code: 'abc' });
+  cmdCtx.store.setInvitedBy('g1', 'm2', { inviterId: 'u9', code: 'abc' });
+  cmdCtx.store.setInvitedBy('g1', 'm3', { inviterId: 'u8', code: 'xyz' });
+
+  const it = makeInteraction('invites', { user: { id: 'u9', tag: 'inviter#0001' } });
+  await handleCommand(it, cmdCtx);
+  assert.match(lastText(it), /\*\*2\*\*/);
+  assert.match(lastText(it), /<@m1>/);
+  assert.doesNotMatch(lastText(it), /<@m3>/);
+
+  const none = makeInteraction('invites');
+  await handleCommand(none, cmdCtx);
+  assert.match(lastText(none), /not invited anyone/i);
+});
+
+test('/antinuke stores settings and reports the result', async () => {
+  const cmdCtx = makeCtx();
+
+  const off = makeInteraction('antinuke', { booleans: { enabled: false } });
+  await handleCommand(off, cmdCtx);
+  assert.equal(cmdCtx.store.state.guilds.g1.antiNuke.enabled, false);
+  assert.match(lastText(off), /off/i);
+
+  const on = makeInteraction('antinuke', { strings: { action: 'kick' }, integers: { threshold: 4, seconds: 60 }, booleans: { enabled: true } });
+  await handleCommand(on, cmdCtx);
+  assert.deepEqual(cmdCtx.store.state.guilds.g1.antiNuke, { enabled: true, action: 'kick', threshold: 4, windowSeconds: 60 });
+  assert.match(lastText(on), /kicked/);
+  assert.match(lastText(on), /4 or more/);
+  assert.match(lastText(on), /60 seconds/);
+
+  const defaults = makeInteraction('antinuke');
+  await handleCommand(defaults, makeCtx());
+  assert.match(lastText(defaults), /banned/);
+  assert.match(lastText(defaults), /3 or more/);
+  assert.match(lastText(defaults), /30 seconds/);
 });
