@@ -1,6 +1,7 @@
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { normalizeStreamerId } from './config.js';
 import { watcherKey } from './util.js';
+import { clearAnnouncement, nameFromUrl, postAnnouncement, postPanel, validateStreamUrl } from './checkin.js';
 
 const LABELS = { twitch: 'Twitch', kick: 'Kick', youtube: 'YouTube', tiktok: 'TikTok' };
 
@@ -59,6 +60,20 @@ export const commandData = [
     .addRoleOption((option) => option
       .setName('role')
       .setDescription('Role to ping (leave empty to turn pings off)')),
+  new SlashCommandBuilder()
+    .setName('golive')
+    .setDescription('Admin: Announce a stream with its link — leave the link blank to clear the announcement')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption((option) => option
+      .setName('url')
+      .setDescription('Stream link to announce (leave empty to clear the announcement)')
+      .setRequired(false)),
+  new SlashCommandBuilder()
+    .setName('panel')
+    .setDescription('Post the Live streams check-in panel in this channel')
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
 ];
 
 function notConfiguredMessage(platform) {
@@ -176,6 +191,72 @@ async function handleSetping(interaction, ctx) {
   return replyEphemeral(interaction, `✅ I'll ping <@&${role.id}> when someone goes live.`);
 }
 
+function memberInfo(interaction) {
+  const member = interaction.member;
+  const user = interaction.user;
+  const name = member?.displayName ?? user?.globalName ?? user?.username ?? 'Streamer';
+  const avatarUrl = (member?.displayAvatarURL ? member.displayAvatarURL() : user?.displayAvatarURL?.()) ?? null;
+  return { name, avatarUrl, userId: user?.id ?? null };
+}
+
+async function handleGoLive(interaction, ctx) {
+  const { store, log } = ctx;
+  if (!interaction.guildId) return replyEphemeral(interaction, '❌ Use this command in a server.');
+  const channel = interaction.channel;
+  if (!channel || typeof channel.send !== 'function') {
+    return replyEphemeral(interaction, '❌ I can\'t post in this channel.');
+  }
+
+  const raw = interaction.options.getString('url');
+  if (!raw || !raw.trim()) {
+    const cleared = await clearAnnouncement({ channel, store, log });
+    return replyEphemeral(interaction, cleared ? '🧹 Announcement cleared.' : '🤷 There is no announcement to clear.');
+  }
+
+  let parsed;
+  try {
+    parsed = validateStreamUrl(raw);
+  } catch (err) {
+    return replyEphemeral(interaction, `❌ ${err.message}`);
+  }
+
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const { name, avatarUrl, userId } = memberInfo(interaction);
+  try {
+    await postAnnouncement({
+      channel,
+      store,
+      ...parsed,
+      name: nameFromUrl(parsed.url) ?? name,
+      avatarUrl,
+      userId,
+      log,
+    });
+  } catch (err) {
+    log?.error?.(`[golive] Failed to post announcement: ${err?.message ?? err}`);
+    return interaction.editReply('❌ I couldn\'t post the announcement. Check that I can send messages in this channel.');
+  }
+  return interaction.editReply(`✅ Announcement posted in <#${channel.id}>. It replaced the previous one.`);
+}
+
+async function handlePanel(interaction, ctx) {
+  const { store, log } = ctx;
+  if (!interaction.guildId) return replyEphemeral(interaction, '❌ Use this command in a server.');
+  const channel = interaction.channel;
+  if (!channel || typeof channel.send !== 'function') {
+    return replyEphemeral(interaction, '❌ I can\'t post in this channel.');
+  }
+
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  try {
+    await postPanel({ channel, store, log });
+  } catch (err) {
+    log?.error?.(`[panel] Failed to post panel: ${err?.message ?? err}`);
+    return interaction.editReply('❌ I couldn\'t post the panel. Check that I can send messages in this channel.');
+  }
+  return interaction.editReply(`✅ Live streams panel posted in <#${channel.id}>. Streamers can click “I'm going live” to check in and add their URL.`);
+}
+
 export async function handleCommand(interaction, ctx) {
   switch (interaction.commandName) {
     case 'watch':
@@ -190,6 +271,10 @@ export async function handleCommand(interaction, ctx) {
       return handleSetchannel(interaction, ctx);
     case 'setping':
       return handleSetping(interaction, ctx);
+    case 'golive':
+      return handleGoLive(interaction, ctx);
+    case 'panel':
+      return handlePanel(interaction, ctx);
     default:
       return undefined;
   }

@@ -67,7 +67,7 @@ const fakeTwitch = {
 
 test('command definitions expose the expected slash commands', () => {
   const byName = Object.fromEntries(commandData.map((c) => [c.name, c.toJSON()]));
-  assert.deepEqual(Object.keys(byName).sort(), ['check', 'list', 'setchannel', 'setping', 'unwatch', 'watch']);
+  assert.deepEqual(Object.keys(byName).sort(), ['check', 'golive', 'list', 'panel', 'setchannel', 'setping', 'unwatch', 'watch']);
 
   const watch = byName.watch;
   const platformOption = watch.options.find((o) => o.name === 'platform');

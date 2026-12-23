@@ -1,6 +1,6 @@
-const PLATFORM_LABELS = { twitch: 'Twitch', kick: 'Kick', youtube: 'YouTube', tiktok: 'TikTok' };
-const PLATFORM_COLORS = { twitch: 0x9146ff, kick: 0x53fc18, youtube: 0xff0000, tiktok: 0xfe2c55 };
-const DEFAULT_COLOR = 0x5865f2;
+export const PLATFORM_LABELS = { twitch: 'Twitch', kick: 'Kick', youtube: 'YouTube', tiktok: 'TikTok' };
+export const PLATFORM_COLORS = { twitch: 0x9146ff, kick: 0x53fc18, youtube: 0xff0000, tiktok: 0xfe2c55 };
+export const DEFAULT_COLOR = 0x5865f2;
 
 export function truncate(text, max) {
   const s = String(text ?? '');

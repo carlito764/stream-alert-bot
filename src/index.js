@@ -5,6 +5,7 @@ import { createStore, resolveTargets } from './store.js';
 import { buildCheckers } from './checkers.js';
 import { createPoller } from './poller.js';
 import { commandData, handleCommand } from './commands.js';
+import { handleComponent } from './checkin.js';
 import { buildLiveEmbed } from './embed.js';
 import { registerCommands } from './register.js';
 import { resolveAndSeed } from './seed.js';
@@ -74,11 +75,15 @@ client.once(Events.ClientReady, async (readyClient) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isChatInputCommand()) return;
   try {
-    await handleCommand(interaction, { store, checkers, config, pollNow: () => poller.pollOnce(), log });
+    if (interaction.isChatInputCommand()) {
+      await handleCommand(interaction, { store, checkers, config, pollNow: () => poller.pollOnce(), log });
+    } else if (interaction.isButton() || interaction.isModalSubmit()) {
+      await handleComponent(interaction, { store, log });
+    }
   } catch (err) {
-    log.error(`[command] /${interaction.commandName} failed: ${err?.message ?? err}`);
+    const label = interaction.isChatInputCommand() ? `/${interaction.commandName}` : interaction.customId;
+    log.error(`[interaction] ${label} failed: ${err?.message ?? err}`);
     try {
       const content = '❌ Something went wrong running that command.';
       if (interaction.deferred || interaction.replied) await interaction.editReply(content);

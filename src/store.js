@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { watcherKey } from './util.js';
 
 function defaultState() {
-  return { initialized: false, watchers: [], guilds: {}, live: {} };
+  return { initialized: false, watchers: [], guilds: {}, live: {}, announcements: {}, panels: {} };
 }
 
 function loadState(file) {
@@ -16,6 +16,8 @@ function loadState(file) {
       watchers: Array.isArray(parsed.watchers) ? parsed.watchers : [],
       guilds: parsed.guilds && typeof parsed.guilds === 'object' ? parsed.guilds : {},
       live: parsed.live && typeof parsed.live === 'object' ? parsed.live : {},
+      announcements: parsed.announcements && typeof parsed.announcements === 'object' ? parsed.announcements : {},
+      panels: parsed.panels && typeof parsed.panels === 'object' ? parsed.panels : {},
     };
   } catch (err) {
     console.warn(`[store] Could not read ${file} (${err.message}); starting with a fresh state.`);
@@ -65,6 +67,20 @@ export function createStore(dataDir) {
     },
     setGuild(guildId, patch) {
       state.guilds[guildId] = { ...(state.guilds[guildId] ?? {}), ...patch };
+      store.save();
+    },
+    setAnnouncement(channelId, data) {
+      state.announcements[channelId] = data;
+      store.save();
+    },
+    clearAnnouncement(channelId) {
+      if (!(channelId in state.announcements)) return false;
+      delete state.announcements[channelId];
+      store.save();
+      return true;
+    },
+    setPanel(channelId, messageId) {
+      state.panels[channelId] = messageId;
       store.save();
     },
   };

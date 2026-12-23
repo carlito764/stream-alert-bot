@@ -19,10 +19,18 @@ Category: Valorant    Viewers: 12,345
 | `/check` | Poll all platforms immediately and post any new live alerts. |
 | `/setchannel #channel` | Where alerts get posted (needs Manage Server). |
 | `/setping @role` | Role to ping on alerts. Run without a role to turn pings off (needs Manage Server). |
+| `/panel` | Post the **Live streams** check-in panel in the current channel (needs Manage Server). |
+| `/golive [url]` | Announce a stream with its link; leave the link blank to clear the announcement (needs Manage Server). |
 
 Platforms: `twitch`, `kick`, `youtube`, `tiktok`.
 
 The watch list is shared across every server the bot is in. Alerts go to each server's `/setchannel` channel, or to `ALERT_CHANNEL_ID` if no server has set one.
+
+## Streamer check-in panel
+
+Run `/panel` in your streams channel to post a persistent **📺 Live streams** panel with a **🔴 I'm going live** button. When a streamer is about to go live they click the button, paste their stream URL (Twitch, Kick, YouTube, or TikTok) into the popup, and the bot posts the announcement for them. There is only ever one announcement up — posting a new one deletes the previous announcement first. The panel also has a **🔔 How do I get notified?** button that explains how to turn on channel notifications.
+
+Admins can also post or clear the announcement directly with `/golive url:https://twitch.tv/name` (leave the link blank to clear it).
 
 ## 1. Create the Discord bot
 
