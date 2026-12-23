@@ -28,7 +28,7 @@ The watch list is shared across every server the bot is in. Alerts go to each se
 
 ## Streamer check-in panel
 
-Run `/panel` in your streams channel to post a persistent **📺 Live streams** panel with three buttons:
+Run `/panel` in your streams channel to post a persistent branded **⚡ ZERO TRACE • LIVE STREAMS** panel (neon-green embed with the ZERO TRACE banner image and a **💚 Join ZERO TRACE** link button) with three interactive buttons:
 
 - **🔴 I'm going live** — when a streamer is about to go live they click the button, paste their stream URL (Twitch, Kick, YouTube, or TikTok) into the popup, and the bot posts the announcement for them. Several streamers can be live at the same time — each one gets their own announcement. If the same streamer checks in again, only their own previous announcement is replaced.
 - **📡 Who's live now** — shows everyone from our team who has checked in (privately, only visible to the person who clicked).

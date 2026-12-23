@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PermissionFlagsBits } from 'discord.js';
@@ -205,13 +205,27 @@ test('buildAnnouncementEmbed links the stream and carries the title', () => {
   assert.equal(embed.color, 0x9146ff);
 });
 
-test('buildPanelPayload has an embed and the check-in, live-now and notify buttons', () => {
+test('buildPanelPayload has the branded embed, banner image, and check-in, live-now, notify and join buttons', () => {
   const payload = buildPanelPayload();
-  assert.match(payload.embeds[0].title, /Live streams/);
+  const embed = payload.embeds[0];
+  assert.match(embed.title, /ZERO TRACE/i);
+  assert.match(embed.title, /LIVE STREAMS/i);
+  assert.equal(embed.color, 0x00ff66);
+  assert.deepEqual(embed.image, { url: 'attachment://banner.jpg' });
+  assert.match(embed.footer.text, /STAY CONNECTED/i);
+  assert.equal(embed.fields.length, 3);
+  assert.ok(payload.files.some((f) => f.name === 'banner.jpg' && existsSync(f.attachment)), 'banner file exists on disk');
+
   const row = payload.components[0].toJSON();
-  assert.deepEqual(row.components.map((c) => c.custom_id), [CHECKIN_BUTTON_ID, LIVE_NOW_BUTTON_ID, NOTIFY_BUTTON_ID]);
+  assert.deepEqual(row.components.map((c) => c.custom_id ?? c.url), [
+    CHECKIN_BUTTON_ID,
+    LIVE_NOW_BUTTON_ID,
+    NOTIFY_BUTTON_ID,
+    'https://discord.gg/2wkAv3MhX',
+  ]);
   assert.match(row.components[0].label, /I'm going live/);
   assert.match(row.components[1].label, /Who's live/i);
+  assert.equal(row.components[3].style, 5, 'join button is a link button');
 });
 
 test('buildCheckinModal asks for a required URL and an optional title', () => {
@@ -490,7 +504,13 @@ test('/panel posts the check-in panel in the current channel', async () => {
   await handleCommand(it, { store });
   assert.equal(channel.sent.length, 1);
   const row = channel.sent[0].payload.components[0].toJSON();
-  assert.deepEqual(row.components.map((c) => c.custom_id), [CHECKIN_BUTTON_ID, LIVE_NOW_BUTTON_ID, NOTIFY_BUTTON_ID]);
+  assert.deepEqual(row.components.map((c) => c.custom_id ?? c.url), [
+    CHECKIN_BUTTON_ID,
+    LIVE_NOW_BUTTON_ID,
+    NOTIFY_BUTTON_ID,
+    'https://discord.gg/2wkAv3MhX',
+  ]);
+  assert.ok(channel.sent[0].payload.files.some((f) => f.name === 'banner.jpg'));
   assert.equal(store.state.panels[channel.id], 'm1');
   assert.match(textOf(it.edits.at(-1)), new RegExp(channel.id));
 });

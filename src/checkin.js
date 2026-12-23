@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
 import { DEFAULT_COLOR, PLATFORM_COLORS, PLATFORM_LABELS, truncate } from './embed.js';
 
@@ -5,6 +6,11 @@ export const CHECKIN_BUTTON_ID = 'livestreams:checkin';
 export const LIVE_NOW_BUTTON_ID = 'livestreams:live-now';
 export const NOTIFY_BUTTON_ID = 'livestreams:notify';
 export const CHECKIN_MODAL_ID = 'livestreams:checkin-modal';
+
+export const PANEL_COLOR = 0x00ff66;
+export const PANEL_BANNER_NAME = 'banner.jpg';
+export const PANEL_BANNER_FILE = fileURLToPath(new URL('../assets/banner.jpg', import.meta.url));
+export const JOIN_URL = 'https://discord.gg/2wkAv3MhX';
 
 const PLATFORM_HOSTS = {
   twitch: ['twitch.tv'],
@@ -97,15 +103,20 @@ export function buildAnnouncementEmbed({ url, platform, name, title, avatarUrl, 
 
 export function buildPanelPayload() {
   const embed = {
-    color: DEFAULT_COLOR,
-    title: '📺 Live streams',
+    color: PANEL_COLOR,
+    title: '⚡ ZERO TRACE • LIVE STREAMS',
     description: [
-      '**This is where streams get announced.**',
-      'When you are about to go live, check in and add your stream URL — your link gets posted right here, so nobody has to go looking for it. Several streamers can be live at the same time; each one gets their own announcement.',
+      '**STAY CONNECTED.**',
       '',
-      "**🔴 I'm going live** — before you start, click the button below and paste your stream URL. Checking in again updates your announcement.",
-      "**📡 Who's live now** — see everyone from our team who is streaming right now.",
+      'This is where streams get announced. When you are about to go live, check in and add your stream URL — your link gets posted right here, so nobody has to go looking for it. Several streamers can be live at the same time; each one gets their own announcement.',
     ].join('\n'),
+    fields: [
+      { name: '🔴 GOING LIVE?', value: "Click **I'm going live** and drop your stream link. Checking in again updates your announcement.", inline: true },
+      { name: "📡 WHO'S STREAMING", value: "Click **Who's live now** to see everyone from our team who is live.", inline: true },
+      { name: '🔔 STAY IN THE LOOP', value: 'Click **How do I get notified?** to turn on channel notifications.', inline: true },
+    ],
+    image: { url: `attachment://${PANEL_BANNER_NAME}` },
+    footer: { text: 'ZERO TRACE • STAY CONNECTED' },
   };
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -123,8 +134,17 @@ export function buildPanelPayload() {
       .setLabel('How do I get notified?')
       .setEmoji('🔔')
       .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setLabel('Join ZERO TRACE')
+      .setEmoji('💚')
+      .setStyle(ButtonStyle.Link)
+      .setURL(JOIN_URL),
   );
-  return { embeds: [embed], components: [row] };
+  return {
+    embeds: [embed],
+    components: [row],
+    files: [{ attachment: PANEL_BANNER_FILE, name: PANEL_BANNER_NAME }],
+  };
 }
 
 export function buildCheckinModal() {
@@ -161,7 +181,7 @@ export function buildLiveNowEmbed({ announcements = [], now = new Date() }) {
     return `🔴 **[${name}](${a.url})** — ${label}${title}`;
   });
   const embed = {
-    color: DEFAULT_COLOR,
+    color: PANEL_COLOR,
     title: "📡 Who's live right now",
     description: truncate(lines.join('\n'), 4096),
     footer: { text: `${announcements.length} live now` },
